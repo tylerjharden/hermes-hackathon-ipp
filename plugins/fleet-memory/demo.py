@@ -19,7 +19,7 @@ def main() -> None:
     home = os.environ.get("HERMES_HOME") or tempfile.mkdtemp(prefix="fleet-memory-")
     os.environ["HERMES_HOME"] = home
     provider = pkg.provider.FleetMemoryProvider(token="mock")
-    provider.initialize("demo", hermes_home=home)
+    provider.initialize("demo", hermes_home=home, seed=True)
     recalled = provider.prefetch("GL-14")
     status = json.loads(provider.handle_tool_call("fleet_memory_status", {}))
     ingested = json.loads(provider.handle_tool_call(

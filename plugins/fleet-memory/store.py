@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
 SEED = Path(__file__).resolve().parent / "data" / "fleet_ops_seed.json"
+_TOKEN_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+_STOPWORDS = frozenset({
+    "a", "an", "the", "of", "and", "or", "to", "in", "on", "for", "is", "it", "at",
+})
+
+
+def tokens(text: str) -> list[str]:
+    found = _TOKEN_RE.findall((text or "").lower())
+    return [part for part in found if part not in _STOPWORDS]
 
 
 def _now() -> str:
@@ -16,7 +26,7 @@ def _now() -> str:
 
 
 class NoteStore:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, seed: bool = False) -> None:
         self.root = root
         self.root.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
@@ -57,7 +67,8 @@ class NoteStore:
             """
         )
         self._conn.commit()
-        self._seed()
+        if seed:
+            self._seed()
 
     def close(self) -> None:
         self._conn.close()
@@ -102,14 +113,16 @@ class NoteStore:
         return _note(row) if row else None
 
     def search(self, query: str, limit: int) -> list[dict]:
-        tokens = [part for part in query.lower().split() if part]
+        wanted = tokens(query)
+        if not wanted:
+            return []
         with self._lock:
             rows = self._conn.execute("SELECT * FROM notes").fetchall()
         ranked = []
         for row in rows:
             note = _note(row)
-            hay = " ".join([note["title"], note["body"], " ".join(note["tags"])]).lower()
-            score = sum(1 for token in tokens if token in hay) if tokens else 1
+            hay = set(tokens(" ".join([note["title"], note["body"], " ".join(note["tags"])])))
+            score = sum(1 for token in wanted if token in hay)
             if score:
                 ranked.append((score, note))
         ranked.sort(key=lambda item: (-item[0], item[1]["id"]))

@@ -50,4 +50,4 @@ Live mode sends HTTPS requests to `https://api.agentmail.to` with `AGENTMAIL_API
 
 Mock mode does not open a socket. The plugin does not read `.env` or `auth.json`, does not run shell commands, and does not send telemetry. State is written under the profile data directory, not into this install tree.
 
-`pre_tool_call` blocks `message_send`, `draft_send`, and any tool call with `send: true` when the recipient is missing or not on `recipient_allowlist`. Allowlisted sends return an approve directive. They are not sent automatically. A call that already carries `approved: true` is left to Hermes.
+`pre_tool_call` matches the tool's final `__` segment, so Hermes MCP names such as `mcp__agentmail__send_message`, `reply_to_message`, `forward_message`, and `send_draft` are sends. `create_draft` is a send only when `sendAt` is set. A send with a missing or non-allowlisted recipient is blocked. An allowlisted send returns an approve directive. The model cannot skip the gate by setting `approved: true`.

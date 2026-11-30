@@ -72,10 +72,12 @@ class FleetMemoryProvider(MemoryProvider):
         self._session_id = session_id
         root = Path(self._home) / "fleet-memory"
         config_path = root / "config.json"
+        stored = {}
         if config_path.is_file():
             stored = json.loads(config_path.read_text())
             self._budget = int(stored.get("recall_budget") or 3)
-        self._store = NoteStore(root)
+        seed = bool(kwargs.get("seed")) or bool(stored.get("seed_demo"))
+        self._store = NoteStore(root, seed=seed)
         self._token = _notion_token(self._token_override)
         self._bound = True
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -26,10 +25,11 @@ def _store():
         module.__package__ = name
         sys.modules[name] = module
         spec.loader.exec_module(module)
-    home = os.environ.get("HERMES_HOME", "").strip()
-    if not home:
-        raise RuntimeError("HERMES_HOME is not set")
-    return sys.modules[name].store.NoteStore(Path(home) / "fleet-memory")
+    try:
+        from hermes_constants import get_hermes_home
+    except Exception as exc:
+        raise RuntimeError("hermes_constants.get_hermes_home is unavailable") from exc
+    return sys.modules[name].store.NoteStore(Path(get_hermes_home()) / "fleet-memory")
 
 
 @router.get("/summary")

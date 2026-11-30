@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from .client import OdooClient, read_secret
+from .client import OdooClient, read_secret, validate_method, validate_model
 from .guard import decide, decision_label
 from .log import GateLog
 
@@ -90,7 +90,12 @@ def gate_call(tool_name: str, args: dict | None, config: dict, log: GateLog | No
             "action": "block",
             "message": "odoo_call needs a model and a method.",
         }
-    env = str(config.get("env") or "dev")
+    try:
+        model = validate_model(model)
+        method = validate_method(method)
+    except ValueError as exc:
+        return {"action": "block", "message": str(exc)}
+    env = str(config.get("env") or "prod")
     patterns = [str(item) for item in _as_list(config.get("routine_allowlist"))]
     if env not in {"dev", "prod"}:
         env = "prod"

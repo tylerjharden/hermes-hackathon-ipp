@@ -172,3 +172,39 @@ def test_source_avoids_secret_files():
             if "environ" in line:
                 assert "ODOO_" not in line
                 assert "HERMES_HOME" in line
+
+
+def test_model_injection_is_blocked(home):
+    config = {"env": "prod", "routine_allowlist": []}
+    log = PKG.log.GateLog()
+    for model in ("res.partner/unlink?", "res.partner#unlink", "res.partner/unlink", "res..partner", ".."):
+        directive = PKG.tools.gate_call(
+            "odoo_call",
+            {"model": model, "method": "read"},
+            config,
+            log,
+        )
+        assert directive["action"] == "block", model
+    client = PKG.client.OdooClient("https://odoo.example.com", "db", "bot", "key")
+    for model in ("res.partner/unlink?", "a#b", "res.partner/unlink", ".."):
+        try:
+            client.call(model, "read", [], {})
+        except ValueError:
+            continue
+        raise AssertionError(model)
+    try:
+        client.search_read("res.partner/unlink?", [], [], 1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("search_read accepted a bad model")
+
+
+def test_missing_env_fails_closed(home):
+    directive = PKG.tools.gate_call(
+        "odoo_call",
+        {"model": "res.partner", "method": "unlink"},
+        {"routine_allowlist": []},
+        PKG.log.GateLog(),
+    )
+    assert directive["action"] == "approve"

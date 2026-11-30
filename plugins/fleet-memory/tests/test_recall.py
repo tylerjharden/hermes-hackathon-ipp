@@ -17,7 +17,7 @@ PLUGIN = Path(__file__).resolve().parents[1]
 
 def test_offline_recall_and_ingest(tmp_path):
     provider = PKG.provider.FleetMemoryProvider(token="mock")
-    provider.initialize("s1", hermes_home=str(tmp_path))
+    provider.initialize("s1", hermes_home=str(tmp_path), seed=True)
     recalled = provider.prefetch("GL-14")
     assert "GL-14" in recalled
     assert "dock" in recalled.lower()
@@ -82,7 +82,7 @@ def test_register_returns_a_new_instance():
 
 def test_second_initialize_is_rejected(tmp_path):
     provider = PKG.provider.FleetMemoryProvider(token="mock")
-    provider.initialize("s1", hermes_home=str(tmp_path))
+    provider.initialize("s1", hermes_home=str(tmp_path), seed=True)
     with pytest.raises(RuntimeError):
         provider.initialize("s2", hermes_home=str(tmp_path / "other"))
     provider.shutdown()
@@ -136,3 +136,18 @@ def test_source_avoids_secret_files():
             if "environ" in line:
                 assert "NOTION_TOKEN" not in line
                 assert "HERMES_HOME" in line
+
+
+def test_unrelated_query_returns_nothing(tmp_path):
+    provider = PKG.provider.FleetMemoryProvider(token="mock")
+    provider.initialize("s1", hermes_home=str(tmp_path), seed=True)
+    empty = json.loads(provider.handle_tool_call("fleet_memory_search", {"query": "zzznomatch", "limit": 5}))
+    assert empty["notes"] == []
+    stop = json.loads(provider.handle_tool_call("fleet_memory_search", {"query": "the a", "limit": 5}))
+    assert stop["notes"] == []
+    fresh = PKG.provider.FleetMemoryProvider(token="mock")
+    fresh.initialize("s2", hermes_home=str(tmp_path / "empty"))
+    status = json.loads(fresh.handle_tool_call("fleet_memory_status", {}))
+    assert status["notes"] == 0
+    provider.shutdown()
+    fresh.shutdown()

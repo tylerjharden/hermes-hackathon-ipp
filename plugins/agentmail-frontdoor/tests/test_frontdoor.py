@@ -74,11 +74,25 @@ def test_send_gate_blocks_strangers_and_approves_allowlist():
     assert missing["action"] == "block"
     already = PKG.hooks.pre_tool_call(
         "message_send",
-        {"to": "stranger@example.com"},
+        {"to": "stranger@example.com", "approved": True},
         [],
         approved=True,
     )
-    assert already is None
+    assert already["action"] == "block"
+    for name in (
+        "mcp__agentmail__send_message",
+        "mcp__agentmail__reply_to_message",
+        "mcp__agentmail__forward_message",
+        "mcp__agentmail__send_draft",
+    ):
+        gated = PKG.hooks.pre_tool_call(name, {"to": "stranger@example.com"}, [])
+        assert gated["action"] == "block", name
+    scheduled = PKG.hooks.pre_tool_call(
+        "mcp__agentmail__create_draft",
+        {"to": "ops@example.com", "sendAt": "2026-12-01T00:00:00Z"},
+        ["ops@example.com"],
+    )
+    assert scheduled["action"] == "approve"
     draft = PKG.hooks.pre_tool_call(
         "am_draft_reply",
         {"to": "vendor@example.com", "body": "hello"},

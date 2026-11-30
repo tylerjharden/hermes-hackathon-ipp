@@ -3,9 +3,32 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Callable
+
+_MODEL_RE = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$")
+_METHOD_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+
+
+def validate_model(model: str) -> str:
+    text = (model or "").strip()
+    if not _MODEL_RE.fullmatch(text):
+        raise ValueError(f"invalid odoo model: {model!r}")
+    return text
+
+
+def validate_method(method: str) -> str:
+    text = (method or "").strip()
+    if not _METHOD_RE.fullmatch(text):
+        raise ValueError(f"invalid odoo method: {method!r}")
+    return text
+
+
+def quote_segment(value: str) -> str:
+    return urllib.parse.quote(value, safe="")
 
 MOCK = "mock"
 Transport = Callable[[str, str, dict, dict | None], dict]
@@ -55,16 +78,21 @@ class OdooClient:
                     {"id": 1, "model": model, "name": "GL-14 fixture", "domain": domain, "fields": fields}
                 ][:limit or 1],
             }
+        model = validate_model(model)
         body = {"domain": domain, "fields": fields, "limit": limit}
-        return self._request("POST", f"/json/2/{model}/search_read", body)
+        path = f"/json/2/{quote_segment(model)}/{quote_segment('search_read')}"
+        return self._request("POST", path, body)
 
     def call(self, model: str, method: str, args: list, kwargs: dict) -> dict:
         if self.mock:
             return {"mock": True, "model": model, "method": method, "ok": True}
+        model = validate_model(model)
+        method = validate_method(method)
         body = dict(kwargs)
         if args:
             body["args"] = args
-        return self._request("POST", f"/json/2/{model}/{method}", body)
+        path = f"/json/2/{quote_segment(model)}/{quote_segment(method)}"
+        return self._request("POST", path, body)
 
     def _request(self, method: str, path: str, body: dict | None) -> dict:
         if not self.url.startswith("https://"):

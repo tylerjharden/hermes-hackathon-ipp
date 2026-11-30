@@ -38,8 +38,8 @@ config_schema:
   env:
     type: str
     choices: [dev, prod]
-    default: dev
-    description: "prod arms the write gate. dev records a warning and does not ask for approval."
+    default: prod
+    description: "prod is the default and arms the write gate. Set dev only for an instance that may be written without a prompt."
   routine_allowlist:
     type: list
     default: []

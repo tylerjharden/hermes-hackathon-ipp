@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Callable
 
@@ -41,9 +42,7 @@ class AgentMailClient:
     def get_thread(self, inbox_id: str, thread_id: str) -> dict:
         if self.mode == "mock":
             return {"thread_id": thread_id, "inbox_id": inbox_id, "mock": True}
-        return self._request(
-            "GET", f"/v0/inboxes/{inbox_id}/threads/{thread_id}", None
-        )
+        return self._request("GET", _thread_path(inbox_id, thread_id), None)
 
     def create_draft(
         self,
@@ -67,16 +66,14 @@ class AgentMailClient:
             "labels": labels,
             "client_id": thread_id,
         }
-        return self._request("POST", f"/v0/inboxes/{inbox_id}/drafts", body)
+        return self._request("POST", f"/v0/inboxes/{_seg(inbox_id)}/drafts", body)
 
     def set_labels(self, inbox_id: str, thread_id: str, label: str, previous: str | None) -> dict:
         if self.mode == "mock":
             return {"mock": True, "label": label}
         remove = [previous] if previous and previous != label else []
         body = {"add_labels": [label], "remove_labels": remove}
-        return self._request(
-            "PATCH", f"/v0/inboxes/{inbox_id}/threads/{thread_id}", body
-        )
+        return self._request("PATCH", _thread_path(inbox_id, thread_id), body)
 
     def _request(self, method: str, path: str, body: dict | None) -> dict:
         if not self.api_key or self.api_key == MOCK_KEY:
@@ -88,6 +85,14 @@ class AgentMailClient:
             "Content-Type": "application/json",
         }
         return self._transport(method, url, headers, body)
+
+
+def _seg(value: str) -> str:
+    return urllib.parse.quote(str(value), safe="")
+
+
+def _thread_path(inbox_id: str, thread_id: str) -> str:
+    return f"/v0/inboxes/{_seg(inbox_id)}/threads/{_seg(thread_id)}"
 
 
 def _urllib_transport(method: str, url: str, headers: dict, body: dict | None) -> dict:

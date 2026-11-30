@@ -2,25 +2,36 @@
 
 from __future__ import annotations
 
-_SEND_NAMES = {
+_SEND_LEAVES = {
     "draft_send",
     "message_send",
     "send_draft",
     "send_message",
+    "reply_to_message",
+    "forward_message",
     "am_draft_send",
     "am_message_send",
 }
 
 
-def _is_send(tool_name: str, args: dict) -> bool:
+def _leaf(tool_name: str) -> str:
     name = (tool_name or "").strip().lower().replace("-", "_")
-    if name in _SEND_NAMES:
+    if "__" in name:
+        return name.rsplit("__", 1)[-1]
+    return name
+
+
+def _is_send(tool_name: str, args: dict) -> bool:
+    leaf = _leaf(tool_name)
+    if leaf in _SEND_LEAVES:
         return True
-    if name.endswith("_draft_send") or name.endswith("_message_send"):
+    if leaf.endswith("_draft_send") or leaf.endswith("_message_send"):
         return True
-    if name.endswith("/send") or name.endswith(".send"):
+    if leaf.endswith("/send") or leaf.endswith(".send"):
         return True
     if args.get("send") is True:
+        return True
+    if leaf == "create_draft" and (args.get("sendAt") or args.get("send_at")):
         return True
     return False
 
@@ -43,19 +54,9 @@ def _recipients(args: dict) -> list[str]:
     return cleaned
 
 
-def _approval_active(args: dict, kwargs: dict) -> bool:
-    if kwargs.get("approved") is True:
-        return True
-    if args.get("approved") is True:
-        return True
-    return False
-
-
 def pre_tool_call(tool_name: str, args: dict | None, allowlist: list[str], **kwargs) -> dict | None:
     payload = args or {}
     if not _is_send(tool_name, payload):
-        return None
-    if _approval_active(payload, kwargs):
         return None
     recipients = _recipients(payload)
     if not recipients:

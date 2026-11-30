@@ -30,7 +30,7 @@ The desktop pane is `desktop/plugin.js`. It calls `GET /api/plugins/odoo-prod-gu
 
 ## Gate
 
-`odoo_search_read` and `odoo_version` are reads. `odoo_call` on prod asks for approval when the method is not a read and the `model:method` pair does not match `routine_allowlist` (`fnmatch`). Dev records a warning and returns no directive. An env value other than `dev` or `prod` is treated as prod.
+`env` defaults to `prod`, so writes ask for approval until the user marks the instance `dev`. `odoo_search_read` and `odoo_version` are reads. `odoo_call` on prod asks for approval when the method is not a read and the `model:method` pair does not match `routine_allowlist` (`fnmatch`). Dev records a warning and returns no directive. An env value other than `dev` or `prod` is treated as prod. `model` must match `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$` and `method` must match `^[a-z_][a-z0-9_]*$`. A value with `?`, `#`, `/`, or `..` is blocked before any request. Each URL segment is percent-encoded.
 
 ## Disclosures
 
