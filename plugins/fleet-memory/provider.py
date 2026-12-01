@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from .store import NoteStore, format_recall
@@ -169,9 +172,28 @@ class FleetMemoryProvider(MemoryProvider):
         return json.dumps({"ok": True, "note": note})
 
 
-def _refresh_notion(token: str, query: str, store: NoteStore) -> None:
-    import urllib.request
 
+class _HostPinnedRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse a redirect whose host is not the one we sent the credential to."""
+
+    def __init__(self, host: str):
+        super().__init__()
+        self._host = host.lower()
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = (urllib.parse.urlparse(newurl).hostname or "").lower()
+        if target != self._host:
+            raise RuntimeError(f"refusing redirect from {self._host} to {target or 'unknown host'}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open_pinned(req: urllib.request.Request, timeout: int):
+    host = urllib.parse.urlparse(req.full_url).hostname or ""
+    opener = urllib.request.build_opener(_HostPinnedRedirect(host))
+    return opener.open(req, timeout=timeout)
+
+
+def _refresh_notion(token: str, query: str, store: NoteStore) -> None:
     req = urllib.request.Request(
         NOTION_SEARCH,
         data=json.dumps({"query": query, "page_size": 5}).encode(),
@@ -182,7 +204,7 @@ def _refresh_notion(token: str, query: str, store: NoteStore) -> None:
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=20) as resp:
+    with _open_pinned(req, timeout=20) as resp:
         payload = json.loads(resp.read().decode())
     for item in payload.get("results") or []:
         title = ""

@@ -22,3 +22,27 @@ def load_package(root: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
+
+
+def install_profile_storage(home: str) -> None:
+    """Harness-only stand-in for ``plugins.plugin_storage``.
+
+    Demos and tests run outside a Hermes process. The plugin itself must not
+    catch a ``plugin_data_dir`` failure and fall back to ``HERMES_HOME``.
+    """
+    import types
+
+    plugins = sys.modules.get("plugins")
+    if plugins is None:
+        plugins = types.ModuleType("plugins")
+        sys.modules["plugins"] = plugins
+    storage = types.ModuleType("plugins.plugin_storage")
+
+    def plugin_data_dir(plugin_id: str) -> str:
+        path = Path(home) / "plugin-data" / plugin_id
+        path.mkdir(parents=True, exist_ok=True)
+        return str(path)
+
+    storage.plugin_data_dir = plugin_data_dir
+    sys.modules["plugins.plugin_storage"] = storage

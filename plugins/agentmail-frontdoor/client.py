@@ -95,11 +95,31 @@ def _thread_path(inbox_id: str, thread_id: str) -> str:
     return f"/v0/inboxes/{_seg(inbox_id)}/threads/{_seg(thread_id)}"
 
 
+
+class _HostPinnedRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse a redirect whose host is not the one we sent the credential to."""
+
+    def __init__(self, host: str):
+        super().__init__()
+        self._host = host.lower()
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = (urllib.parse.urlparse(newurl).hostname or "").lower()
+        if target != self._host:
+            raise RuntimeError(f"refusing redirect from {self._host} to {target or 'unknown host'}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open_pinned(req: urllib.request.Request, timeout: int):
+    host = urllib.parse.urlparse(req.full_url).hostname or ""
+    opener = urllib.request.build_opener(_HostPinnedRedirect(host))
+    return opener.open(req, timeout=timeout)
+
 def _urllib_transport(method: str, url: str, headers: dict, body: dict | None) -> dict:
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with _open_pinned(req, timeout=20) as resp:
             raw = resp.read().decode()
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace")[:300]

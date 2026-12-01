@@ -28,7 +28,7 @@ def register(ctx) -> None:
         return {
             "base_url": ctx.get_config("base_url", default=""),
             "database": ctx.get_config("database", default=""),
-            "env": ctx.get_config("env", default="dev"),
+            "env": ctx.get_config("env", default="prod"),
             "routine_allowlist": _as_list(ctx.get_config("routine_allowlist", default=[])),
         }
 

@@ -15,9 +15,30 @@ PKG = load_package(Path(__file__).resolve().parents[1], "odoo_prod_guard")
 PLUGIN = Path(__file__).resolve().parents[1]
 
 
+def _install_profile_storage(monkeypatch, root):
+    import sys
+    import types
+
+    plugins = sys.modules.get("plugins")
+    if plugins is None:
+        plugins = types.ModuleType("plugins")
+        sys.modules["plugins"] = plugins
+    storage = types.ModuleType("plugins.plugin_storage")
+
+    def plugin_data_dir(plugin_id: str) -> str:
+        path = Path(root) / "plugin-data" / plugin_id
+        path.mkdir(parents=True, exist_ok=True)
+        return str(path)
+
+    storage.plugin_data_dir = plugin_data_dir
+    sys.modules["plugins.plugin_storage"] = storage
+    monkeypatch.setattr(plugins, "plugin_storage", storage, raising=False)
+
+
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    _install_profile_storage(monkeypatch, tmp_path)
     return tmp_path
 
 
@@ -208,3 +229,53 @@ def test_missing_env_fails_closed(home):
         PKG.log.GateLog(),
     )
     assert directive["action"] == "approve"
+
+
+def test_register_without_env_fails_closed(home):
+    class Ctx:
+        def __init__(self):
+            self.hooks = {}
+
+        def register_tool(self, **kwargs):
+            return None
+
+        def register_hook(self, name, callback):
+            self.hooks.setdefault(name, []).append(callback)
+
+        def get_config(self, key, default=None):
+            return default
+
+    ctx = Ctx()
+    PKG.register(ctx)
+    directive = ctx.hooks["pre_tool_call"][0](
+        "odoo_call",
+        {"model": "res.partner", "method": "unlink"},
+    )
+    assert directive["action"] == "approve"
+
+
+def test_data_dir_does_not_fall_back_to_hermes_home(home, monkeypatch):
+    import sys
+
+    def plugin_data_dir(plugin_id):
+        raise RuntimeError("profile deleted")
+
+    sys.modules["plugins.plugin_storage"].plugin_data_dir = plugin_data_dir
+    try:
+        PKG.paths.data_dir("odoo-prod-guard")
+    except RuntimeError as exc:
+        assert "profile deleted" in str(exc)
+    else:
+        raise AssertionError("fallback swallowed the profile error")
+    assert not (home / "plugin-data" / "odoo-prod-guard").exists()
+
+
+def test_redirect_off_host_is_refused():
+    handler = PKG.client._HostPinnedRedirect("odoo.example.com")
+    req = PKG.client.urllib.request.Request("https://odoo.example.com/json/2/res.partner/read")
+    try:
+        handler.redirect_request(req, None, 302, "Found", {}, "https://evil.example/steal")
+    except RuntimeError as exc:
+        assert "evil.example" in str(exc)
+    else:
+        raise AssertionError("redirect left the Odoo host")

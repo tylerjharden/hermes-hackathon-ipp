@@ -10,9 +10,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from plugin_loader import load_package
+from plugin_loader import install_profile_storage, load_package
 
 pkg = load_package(Path(__file__).resolve().parent, "agentmail_frontdoor")
+
 
 
 def main() -> None:
@@ -20,6 +21,7 @@ def main() -> None:
     if not home:
         home = tempfile.mkdtemp(prefix="agentmail-frontdoor-")
         os.environ["HERMES_HOME"] = home
+    install_profile_storage(home)
     fixture = pkg.tools.load_fixture()
     handlers = pkg.tools.make_handlers(
         lambda: {"mode": "mock", "inbox_id": fixture["inbox_id"]}

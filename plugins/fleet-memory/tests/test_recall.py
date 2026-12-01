@@ -151,3 +151,14 @@ def test_unrelated_query_returns_nothing(tmp_path):
     assert status["notes"] == 0
     provider.shutdown()
     fresh.shutdown()
+
+
+def test_redirect_off_host_is_refused():
+    handler = PKG.provider._HostPinnedRedirect("api.notion.com")
+    req = PKG.provider.urllib.request.Request("https://api.notion.com/v1/search")
+    try:
+        handler.redirect_request(req, None, 302, "Found", {}, "https://evil.example/steal")
+    except RuntimeError as exc:
+        assert "evil.example" in str(exc)
+    else:
+        raise AssertionError("redirect left api.notion.com")

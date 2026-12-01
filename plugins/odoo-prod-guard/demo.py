@@ -10,14 +10,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from plugin_loader import load_package
+from plugin_loader import install_profile_storage, load_package
 
 pkg = load_package(Path(__file__).resolve().parent, "odoo_prod_guard")
+
 
 
 def main() -> None:
     if not os.environ.get("HERMES_HOME"):
         os.environ["HERMES_HOME"] = tempfile.mkdtemp(prefix="odoo-prod-guard-")
+    install_profile_storage(os.environ["HERMES_HOME"])
     config = {
         "env": "prod",
         "routine_allowlist": ["account.move:action_post"],
