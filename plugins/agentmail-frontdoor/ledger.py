@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 LABELS = (
@@ -43,7 +43,7 @@ def transition(label: str, event: str) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Ledger:
@@ -181,7 +181,7 @@ class Ledger:
         if unknown:
             raise LedgerError("unknown_field", fields=sorted(unknown))
         assignments = ", ".join(f"{key} = ?" for key in fields)
-        values = list(fields.values()) + [_now(), thread_id]
+        values = [*fields.values(), _now(), thread_id]
         with self._lock:
             cur = self._conn.execute(
                 f"UPDATE threads SET {assignments}, updated_at = ? WHERE thread_id = ?",

@@ -7,7 +7,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Callable
+from collections.abc import Callable
 
 _MODEL_RE = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$")
 _METHOD_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
@@ -44,9 +44,7 @@ def read_secret(name: str) -> str:
 
 def use_mock(url: str, db: str, user: str, api_key: str) -> bool:
     values = [url, db, user, api_key]
-    if any(not value or value == MOCK for value in values):
-        return True
-    return False
+    return any(not value or value == MOCK for value in values)
 
 
 class OdooClient:

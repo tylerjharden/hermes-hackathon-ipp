@@ -1,0 +1,10 @@
+[tool.ruff]
+target-version = "py312"
+exclude = ["stage"]
+
+[tool.ruff.lint]
+select = ["F", "E4", "E7", "E9", "W", "B", "UP", "PIE", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"plugins/*/demo.py" = ["E402"]
+"plugins/*/tests/*.py" = ["E402"]
