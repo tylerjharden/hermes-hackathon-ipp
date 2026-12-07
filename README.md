@@ -35,6 +35,6 @@ python plugins/fleet-memory/demo.py
 pytest
 ```
 
-`stage/` is a copy of `plugins/` for copy-out. The intended drop folder on a later machine is `/workspace/turing-stage/hermes-hackathon-2026-11/`.
+For local copy-out to a later machine, copy `plugins/*` directly into `/workspace/turing-stage/hermes-hackathon-2026-11/` instead of committing a duplicate staging tree.
 
 Catalog drafts live in `catalog/`. `catalog/SUBMIT.md` has the pull request text for `NousResearch/hermes-agent`.
