@@ -2,25 +2,8 @@
 
 from __future__ import annotations
 
-import json
-
 from .log import GateLog
-from .tools import SCHEMAS, gate_call, make_handlers
-
-
-def _as_list(value) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return [str(item) for item in value]
-    if isinstance(value, str):
-        text = value.strip()
-        if not text:
-            return []
-        if text.startswith("["):
-            return [str(item) for item in json.loads(text)]
-        return [part.strip() for part in text.split(",") if part.strip()]
-    raise TypeError("routine_allowlist must be a list")
+from .tools import SCHEMAS, as_list, gate_call, make_handlers
 
 
 def register(ctx) -> None:
@@ -29,7 +12,13 @@ def register(ctx) -> None:
             "base_url": ctx.get_config("base_url", default=""),
             "database": ctx.get_config("database", default=""),
             "env": ctx.get_config("env", default="prod"),
-            "routine_allowlist": _as_list(ctx.get_config("routine_allowlist", default=[])),
+            "routine_allowlist": [
+                str(item)
+                for item in as_list(
+                    ctx.get_config("routine_allowlist", default=[]),
+                    error_message="routine_allowlist must be a list",
+                )
+            ],
         }
 
     handlers = make_handlers(config)

@@ -8,35 +8,15 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
-from plugin_loader import load_package
+from plugin_loader import install_profile_storage, load_package
 
 PKG = load_package(Path(__file__).resolve().parents[1], "agentmail_frontdoor")
-
-
-def _install_profile_storage(monkeypatch, root):
-    import sys
-    import types
-
-    plugins = sys.modules.get("plugins")
-    if plugins is None:
-        plugins = types.ModuleType("plugins")
-        sys.modules["plugins"] = plugins
-    storage = types.ModuleType("plugins.plugin_storage")
-
-    def plugin_data_dir(plugin_id: str) -> str:
-        path = Path(root) / "plugin-data" / plugin_id
-        path.mkdir(parents=True, exist_ok=True)
-        return str(path)
-
-    storage.plugin_data_dir = plugin_data_dir
-    sys.modules["plugins.plugin_storage"] = storage
-    monkeypatch.setattr(plugins, "plugin_storage", storage, raising=False)
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    _install_profile_storage(monkeypatch, tmp_path)
+    install_profile_storage(tmp_path, monkeypatch)
     return tmp_path
 
 
@@ -218,8 +198,6 @@ def test_source_does_not_read_dotenv_or_override_core():
 
 
 def test_data_dir_does_not_fall_back_to_hermes_home(home):
-    import sys
-
     def plugin_data_dir(plugin_id):
         raise RuntimeError("profile deleted")
 

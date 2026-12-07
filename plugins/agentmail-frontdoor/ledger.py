@@ -8,14 +8,6 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-LABELS = (
-    "triage",
-    "delegated",
-    "awaiting-worker",
-    "needs-approval",
-    "done",
-)
-
 _NEXT = {
     ("triage", "delegate"): "delegated",
     ("triage", "draft"): "needs-approval",
