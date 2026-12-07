@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -242,3 +243,36 @@ def test_redirect_off_host_is_refused():
         assert "evil.example" in str(exc)
     else:
         raise AssertionError("redirect left api.agentmail.to")
+
+
+def test_handlers_close_sqlite_on_error_paths(home, monkeypatch):
+    opened = []
+    real_connect = sqlite3.connect
+
+    def tracked_connect(*args, **kwargs):
+        conn = real_connect(*args, **kwargs)
+        opened.append(conn)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", tracked_connect)
+    handlers = PKG.tools.make_handlers(lambda: {"mode": "mock", "inbox_id": "ops"})
+
+    assert json.loads(handlers["am_classify"]({"thread_id": "missing", "text": "hi"}))["ok"] is False
+    assert json.loads(handlers["am_route"]({"thread_id": "missing", "worker": "ops"}))["ok"] is False
+    assert (
+        json.loads(handlers["am_draft_reply"]({"thread_id": "missing", "to": "a@b.com", "body": "x"}))["ok"]
+        is False
+    )
+    handlers["am_claim_thread"]({"thread_id": "t1", "inbox_id": "ops"})
+    assert json.loads(handlers["am_ledger_upsert"]({"thread_id": "t1", "event": "approve"}))["ok"] is False
+    assert json.loads(handlers["am_ledger_upsert"]({"thread_id": "t1"}))["ok"] is False
+
+    assert len(opened) >= 6
+    leaked = []
+    for conn in opened:
+        try:
+            conn.execute("SELECT 1")
+        except sqlite3.ProgrammingError:
+            continue
+        leaked.append(conn)
+    assert not leaked, f"{len(leaked)} sqlite3 connection(s) left open on error paths"

@@ -31,5 +31,5 @@ def _package():
 
 @router.get("/summary")
 async def summary():
-    log = _package().log.GateLog()
-    return log.read_summary()
+    with _package().log.GateLog() as log:
+        return log.read_summary()

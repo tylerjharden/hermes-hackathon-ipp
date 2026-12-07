@@ -45,7 +45,8 @@ def register(ctx) -> None:
         try:
             log = GateLog()
         except Exception:
-            log = None
-        return gate_call(tool_name, args, config(), log)
+            return gate_call(tool_name, args, config(), None)
+        with log:
+            return gate_call(tool_name, args, config(), log)
 
     ctx.register_hook("pre_tool_call", gate)

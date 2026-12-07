@@ -1,8 +1,11 @@
-import ast
+import asyncio
+import importlib.util
 import json
 import os
+import sqlite3
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -162,8 +165,94 @@ def test_plugin_js_has_no_forbidden_surface():
     assert '"area":"panes"' in proc.stdout
 
 
-def test_dashboard_module_parses():
-    ast.parse((PLUGIN / "dashboard" / "plugin_api.py").read_text())
+def _track_sqlite_connections(monkeypatch):
+    opened = []
+    real_connect = sqlite3.connect
+
+    def tracked_connect(*args, **kwargs):
+        conn = real_connect(*args, **kwargs)
+        opened.append(conn)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", tracked_connect)
+    return opened
+
+
+def _assert_all_closed(conns):
+    assert conns, "expected at least one sqlite3 connection to be opened"
+    leaked = []
+    for conn in conns:
+        try:
+            conn.execute("SELECT 1")
+        except sqlite3.ProgrammingError:
+            continue
+        leaked.append(conn)
+    assert not leaked, f"{len(leaked)} sqlite3 connection(s) left open"
+
+
+def _load_dashboard_api(monkeypatch):
+    class _Router:
+        def get(self, path):
+            def decorator(fn):
+                return fn
+
+            return decorator
+
+    fastapi = types.ModuleType("fastapi")
+    fastapi.APIRouter = _Router
+    monkeypatch.setitem(sys.modules, "fastapi", fastapi)
+    monkeypatch.delitem(sys.modules, "odoo_prod_guard_pkg", raising=False)
+
+    api_path = PLUGIN / "dashboard" / "plugin_api.py"
+    spec = importlib.util.spec_from_file_location("odoo_prod_guard_dashboard_api", api_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_dashboard_summary_executes_and_closes_sqlite(home, monkeypatch):
+    log = PKG.log.GateLog()
+    PKG.tools.gate_call(
+        "odoo_call",
+        {"model": "res.partner", "method": "unlink"},
+        {"env": "prod", "routine_allowlist": ["account.move:action_post"]},
+        log,
+    )
+    if hasattr(log, "close"):
+        log.close()
+    mod = _load_dashboard_api(monkeypatch)
+    opened = _track_sqlite_connections(monkeypatch)
+    payload = asyncio.run(mod.summary())
+    assert payload["env"] == "prod"
+    assert payload["routine_allowlist"] == ["account.move:action_post"]
+    assert payload["events"][0]["decision"] == "approve"
+    _assert_all_closed(opened)
+
+
+def test_pre_tool_call_hook_closes_sqlite(home, monkeypatch):
+    class Ctx:
+        def __init__(self):
+            self.hooks = {}
+
+        def register_tool(self, **kwargs):
+            return None
+
+        def register_hook(self, name, callback):
+            self.hooks.setdefault(name, []).append(callback)
+
+        def get_config(self, key, default=None):
+            return default
+
+    ctx = Ctx()
+    PKG.register(ctx)
+    opened = _track_sqlite_connections(monkeypatch)
+    directive = ctx.hooks["pre_tool_call"][0](
+        "odoo_call",
+        {"model": "res.partner", "method": "unlink"},
+    )
+    assert directive["action"] == "approve"
+    _assert_all_closed(opened)
 
 
 def test_demo_script(home):
