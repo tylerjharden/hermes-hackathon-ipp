@@ -1,6 +1,6 @@
 # Catalog submission
 
-Do not open this from a fork until `sha` points at the commit on `main` that contains the three plugins. The drafts below pin `1c1a12cfb7ab1372158363e45a89bd6be1d843bf` on `cursor/hermes-hackathon-plugins-9099`. A squash merge changes that commit. Replace every `sha` and every raw screenshot URL with the full 40-character `main` commit, then open one pull request on `NousResearch/hermes-agent`.
+Do not open this from a fork until `sha` points at the latest commit on `main` that contains the three plugins. The catalog entries currently pin `fb3afea1fb5efdf1f1e59a59e4eba9a900e2fbb8` on `main`. After any subsequent merge to `main` touching `plugins/`, replace every `sha` and raw screenshot URL with the new 40-character `main` commit before opening the pull request on `NousResearch/hermes-agent`.
 
 ## Pull request
 
@@ -37,7 +37,7 @@ Secrets are read with `agent.secret_scope.get_secret`. None of the plugins read 
 
 ## Verification
 
-`pytest` from the plugin repo: 24 passed. Offline demos: `python plugins/agentmail-frontdoor/demo.py`, `python plugins/odoo-prod-guard/demo.py`, `python plugins/fleet-memory/demo.py`. `hermes` on PyPI in the build environment was 0.19.0, behind GitHub release v0.22.7, so `hermes plugins validate` was not run. Re-run `hermes plugins validate plugins/<name> --install-deps` on Hermes `>=0.22.0` before merge.
+`pytest` from the plugin repo passes all plugin and catalog sync tests. Offline demos: `python plugins/agentmail-frontdoor/demo.py`, `python plugins/odoo-prod-guard/demo.py`, `python plugins/fleet-memory/demo.py`. `hermes` on PyPI in the build environment was 0.19.0, behind GitHub release v0.22.7, so `hermes plugins validate` was not run. Re-run `hermes plugins validate plugins/<name> --install-deps` on Hermes `>=0.22.0` before merge.
 ```
 
 Copy `catalog/*.yaml` to `plugin-catalog/` in that pull request. Keep `subdir` and the pinned `sha`.
