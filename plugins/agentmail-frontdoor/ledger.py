@@ -75,6 +75,12 @@ class Ledger:
     def close(self) -> None:
         self._conn.close()
 
+    def __enter__(self) -> Ledger:
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
     def get(self, thread_id: str) -> dict | None:
         with self._lock:
             row = self._conn.execute(

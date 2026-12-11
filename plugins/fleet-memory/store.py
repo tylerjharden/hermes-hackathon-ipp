@@ -73,6 +73,12 @@ class NoteStore:
     def close(self) -> None:
         self._conn.close()
 
+    def __enter__(self) -> NoteStore:
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
     def _seed(self) -> None:
         count = self._conn.execute("SELECT COUNT(*) AS n FROM notes").fetchone()["n"]
         if count:

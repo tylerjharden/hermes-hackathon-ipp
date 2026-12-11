@@ -70,20 +70,19 @@ def make_handlers(config_fn):
             thread_id = str(args["thread_id"]).strip()
             inbox_id = str(args.get("inbox_id") or config_fn().get("inbox_id") or "ops").strip()
             subject = str(args.get("subject") or "")
-            ledger = _ledger()
-            previous = ledger.get(thread_id)
-            row = ledger.claim(thread_id, inbox_id, subject)
-            client = _client(config_fn())
-            if client.mode == "live":
-                client.get_thread(inbox_id, thread_id)
-            warning = _sync_label(
-                client,
-                inbox_id,
-                thread_id,
-                row["label"],
-                None if previous is None else previous["label"],
-            )
-            ledger.close()
+            with _ledger() as ledger:
+                previous = ledger.get(thread_id)
+                row = ledger.claim(thread_id, inbox_id, subject)
+                client = _client(config_fn())
+                if client.mode == "live":
+                    client.get_thread(inbox_id, thread_id)
+                warning = _sync_label(
+                    client,
+                    inbox_id,
+                    thread_id,
+                    row["label"],
+                    None if previous is None else previous["label"],
+                )
             return _dump({"ok": True, "mock": client.mode == "mock", "warning": warning, "thread": row})
         except Exception as exc:
             return _error(exc)
@@ -91,15 +90,14 @@ def make_handlers(config_fn):
     def classify(args: dict, **kwargs) -> str:
         try:
             thread_id = str(args["thread_id"]).strip()
-            ledger = _ledger()
-            row = ledger.get(thread_id)
-            if row is None:
-                raise LedgerError("not_found", thread_id=thread_id)
-            subject = str(args.get("subject") or row.get("subject") or "")
-            text = str(args.get("text") or "")
-            found = classify_text(subject, text)
-            stored = ledger.classify(thread_id, found)
-            ledger.close()
+            with _ledger() as ledger:
+                row = ledger.get(thread_id)
+                if row is None:
+                    raise LedgerError("not_found", thread_id=thread_id)
+                subject = str(args.get("subject") or row.get("subject") or "")
+                text = str(args.get("text") or "")
+                found = classify_text(subject, text)
+                stored = ledger.classify(thread_id, found)
             return _dump({"ok": True, "thread": stored})
         except Exception as exc:
             return _error(exc)
@@ -108,19 +106,18 @@ def make_handlers(config_fn):
         try:
             thread_id = str(args["thread_id"]).strip()
             worker = str(args["worker"]).strip()
-            ledger = _ledger()
-            previous = ledger.get(thread_id)
-            stored = ledger.route(thread_id, worker)
-            warning = None
-            if previous is not None:
-                warning = _sync_label(
-                    _client(config_fn()),
-                    stored["inbox_id"],
-                    thread_id,
-                    stored["label"],
-                    previous["label"],
-                )
-            ledger.close()
+            with _ledger() as ledger:
+                previous = ledger.get(thread_id)
+                stored = ledger.route(thread_id, worker)
+                warning = None
+                if previous is not None:
+                    warning = _sync_label(
+                        _client(config_fn()),
+                        stored["inbox_id"],
+                        thread_id,
+                        stored["label"],
+                        previous["label"],
+                    )
             return _dump({"ok": True, "warning": warning, "thread": stored})
         except Exception as exc:
             return _error(exc)
@@ -136,30 +133,29 @@ def make_handlers(config_fn):
             thread_id = str(args["thread_id"]).strip()
             body = str(args["body"])
             recipient = str(args["to"]).strip()
-            ledger = _ledger()
-            previous = ledger.get(thread_id)
-            if previous is None:
-                raise LedgerError("not_found", thread_id=thread_id)
-            client = _client(config_fn())
-            subject = str(args.get("subject") or previous.get("subject") or "Re: thread")
-            created = client.create_draft(
-                previous["inbox_id"],
-                thread_id,
-                [recipient],
-                subject,
-                body,
-                ["needs-approval"],
-            )
-            draft_id = str(created.get("draft_id") or created.get("id") or "")
-            stored = ledger.draft(thread_id, body, recipient, draft_id)
-            warning = _sync_label(
-                client,
-                stored["inbox_id"],
-                thread_id,
-                stored["label"],
-                previous["label"],
-            )
-            ledger.close()
+            with _ledger() as ledger:
+                previous = ledger.get(thread_id)
+                if previous is None:
+                    raise LedgerError("not_found", thread_id=thread_id)
+                client = _client(config_fn())
+                subject = str(args.get("subject") or previous.get("subject") or "Re: thread")
+                created = client.create_draft(
+                    previous["inbox_id"],
+                    thread_id,
+                    [recipient],
+                    subject,
+                    body,
+                    ["needs-approval"],
+                )
+                draft_id = str(created.get("draft_id") or created.get("id") or "")
+                stored = ledger.draft(thread_id, body, recipient, draft_id)
+                warning = _sync_label(
+                    client,
+                    stored["inbox_id"],
+                    thread_id,
+                    stored["label"],
+                    previous["label"],
+                )
             return _dump({
                 "ok": True,
                 "sent": False,
@@ -174,18 +170,17 @@ def make_handlers(config_fn):
         try:
             thread_id = str(args["thread_id"]).strip()
             event = args.get("event")
-            ledger = _ledger()
-            if event:
-                stored = ledger.apply_event(thread_id, str(event))
-            else:
-                fields = {}
-                for key in ("worker", "subject"):
-                    if key in args and args[key] is not None:
-                        fields[key] = str(args[key])
-                if not fields:
-                    raise LedgerError("missing_event")
-                stored = ledger.update_fields(thread_id, **fields)
-            ledger.close()
+            with _ledger() as ledger:
+                if event:
+                    stored = ledger.apply_event(thread_id, str(event))
+                else:
+                    fields = {}
+                    for key in ("worker", "subject"):
+                        if key in args and args[key] is not None:
+                            fields[key] = str(args[key])
+                    if not fields:
+                        raise LedgerError("missing_event")
+                    stored = ledger.update_fields(thread_id, **fields)
             return _dump({"ok": True, "thread": stored})
         except Exception as exc:
             return _error(exc)
@@ -193,9 +188,8 @@ def make_handlers(config_fn):
     def ledger_get(args: dict, **kwargs) -> str:
         try:
             thread_id = str(args["thread_id"]).strip()
-            ledger = _ledger()
-            row = ledger.get(thread_id)
-            ledger.close()
+            with _ledger() as ledger:
+                row = ledger.get(thread_id)
             if row is None:
                 return _dump({"ok": False, "error": "not_found", "thread_id": thread_id})
             return _dump({"ok": True, "thread": row})

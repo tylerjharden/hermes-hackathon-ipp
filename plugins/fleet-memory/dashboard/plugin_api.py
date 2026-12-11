@@ -34,10 +34,8 @@ def _store():
 
 @router.get("/summary")
 async def summary():
-    store = _store()
-    payload = {
-        "counts": store.counts(),
-        "recalls": store.recent_recalls(),
-    }
-    store.close()
-    return payload
+    with _store() as store:
+        return {
+            "counts": store.counts(),
+            "recalls": store.recent_recalls(),
+        }

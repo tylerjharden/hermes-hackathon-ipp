@@ -1,8 +1,11 @@
-import ast
+import asyncio
+import importlib.util
 import json
 import os
+import sqlite3
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -88,11 +91,10 @@ def test_second_initialize_is_rejected(tmp_path):
     provider.shutdown()
 
 
-def test_plugin_js_and_dashboard_parse():
+def test_plugin_js_registers_pane():
     text = (PLUGIN / "desktop" / "plugin.js").read_text()
     for banned in ("eval(", "new Function", "import(", "data-slot", "window.hermesDesktop"):
         assert banned not in text
-    ast.parse((PLUGIN / "dashboard" / "plugin_api.py").read_text())
     proc = subprocess.run(
         [
             "node",
@@ -107,6 +109,52 @@ def test_plugin_js_and_dashboard_parse():
     )
     assert proc.returncode == 0, proc.stderr
     assert '"area":"panes"' in proc.stdout
+
+
+def test_dashboard_summary_executes_and_closes_sqlite(tmp_path, monkeypatch):
+    provider = PKG.provider.FleetMemoryProvider(token="mock")
+    provider.initialize("s1", hermes_home=str(tmp_path), seed=True)
+    provider.prefetch("GL-14")
+    provider.shutdown()
+
+    class _Router:
+        def get(self, path):
+            def decorator(fn):
+                return fn
+
+            return decorator
+
+    fastapi = types.ModuleType("fastapi")
+    fastapi.APIRouter = _Router
+    hermes_constants = types.ModuleType("hermes_constants")
+    hermes_constants.get_hermes_home = lambda: str(tmp_path)
+    monkeypatch.setitem(sys.modules, "fastapi", fastapi)
+    monkeypatch.setitem(sys.modules, "hermes_constants", hermes_constants)
+    monkeypatch.delitem(sys.modules, "fleet_memory_pkg", raising=False)
+
+    api_path = PLUGIN / "dashboard" / "plugin_api.py"
+    spec = importlib.util.spec_from_file_location("fleet_memory_dashboard_api", api_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    opened = []
+    real_connect = sqlite3.connect
+
+    def tracked_connect(*args, **kwargs):
+        conn = real_connect(*args, **kwargs)
+        opened.append(conn)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", tracked_connect)
+    payload = asyncio.run(mod.summary())
+    assert payload["counts"]["notes"] == 6
+    assert payload["counts"]["recalls"] == 1
+    assert payload["recalls"][0]["query"] == "GL-14"
+    assert opened
+    for conn in opened:
+        with pytest.raises(sqlite3.ProgrammingError):
+            conn.execute("SELECT 1")
 
 
 def test_demo_script(tmp_path):

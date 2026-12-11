@@ -40,6 +40,15 @@ class GateLog:
         )
         self._conn.commit()
 
+    def close(self) -> None:
+        self._conn.close()
+
+    def __enter__(self) -> GateLog:
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
     def record(self, env: str, model: str, method: str, decision: str, message: str) -> None:
         with self._lock:
             self._conn.execute(
