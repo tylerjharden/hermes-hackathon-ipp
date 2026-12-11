@@ -25,15 +25,13 @@ def _is_send(tool_name: str, args: dict) -> bool:
     leaf = _leaf(tool_name)
     if leaf in _SEND_LEAVES:
         return True
-    if leaf.endswith("_draft_send") or leaf.endswith("_message_send"):
+    if leaf.endswith(("_draft_send", "_message_send")):
         return True
-    if leaf.endswith("/send") or leaf.endswith(".send"):
+    if leaf.endswith(("/send", ".send")):
         return True
     if args.get("send") is True:
         return True
-    if leaf == "create_draft" and (args.get("sendAt") or args.get("send_at")):
-        return True
-    return False
+    return leaf == "create_draft" and bool(args.get("sendAt") or args.get("send_at"))
 
 
 def _recipients(args: dict) -> list[str]:

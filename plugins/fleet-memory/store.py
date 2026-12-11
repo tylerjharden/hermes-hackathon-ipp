@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 SEED = Path(__file__).resolve().parent / "data" / "fleet_ops_seed.json"
@@ -22,7 +22,7 @@ def tokens(text: str) -> list[str]:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class NoteStore:
