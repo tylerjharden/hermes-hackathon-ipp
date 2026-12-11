@@ -8,14 +8,12 @@ from .client import OdooClient, read_secret, validate_method, validate_model
 from .guard import decide, decision_label
 from .log import GateLog
 
-PLUGIN_TOOLS = ("odoo_call", "odoo_search_read", "odoo_version")
-
 
 def _dump(payload: dict) -> str:
     return json.dumps(payload, sort_keys=True)
 
 
-def _as_list(value) -> list:
+def as_list(value, *, error_message: str = "expected a list") -> list:
     if value is None:
         return []
     if isinstance(value, list):
@@ -27,7 +25,7 @@ def _as_list(value) -> list:
         if text.startswith("["):
             return json.loads(text)
         return [part.strip() for part in text.split(",") if part.strip()]
-    raise TypeError("expected a list")
+    raise TypeError(error_message)
 
 
 def _client(config: dict) -> OdooClient:
@@ -49,8 +47,8 @@ def make_handlers(config_fn):
     def search_read(args: dict, **kwargs) -> str:
         try:
             model = str(args["model"])
-            domain = _as_list(args.get("domain"))
-            fields = [str(item) for item in _as_list(args.get("fields"))]
+            domain = as_list(args.get("domain"))
+            fields = [str(item) for item in as_list(args.get("fields"))]
             limit = int(args.get("limit") or 5)
             result = _client(config_fn()).search_read(model, domain, fields, limit)
             return _dump({"ok": True, **result})
@@ -61,7 +59,7 @@ def make_handlers(config_fn):
         try:
             model = str(args["model"])
             method = str(args["method"])
-            call_args = _as_list(args.get("args"))
+            call_args = as_list(args.get("args"))
             call_kwargs = args.get("kwargs") or {}
             if isinstance(call_kwargs, str):
                 call_kwargs = json.loads(call_kwargs)
@@ -96,7 +94,7 @@ def gate_call(tool_name: str, args: dict | None, config: dict, log: GateLog | No
     except ValueError as exc:
         return {"action": "block", "message": str(exc)}
     env = str(config.get("env") or "prod")
-    patterns = [str(item) for item in _as_list(config.get("routine_allowlist"))]
+    patterns = [str(item) for item in as_list(config.get("routine_allowlist"))]
     if env not in {"dev", "prod"}:
         env = "prod"
     label = decision_label(env, model, method, patterns)
