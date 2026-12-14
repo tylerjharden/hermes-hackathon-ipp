@@ -26,27 +26,27 @@ def main() -> None:
         "base_url": "",
         "database": "",
     }
-    log = pkg.log.GateLog()
-    version = json.loads(pkg.tools.make_handlers(lambda: config)["odoo_version"]({}))
-    read = pkg.tools.gate_call("odoo_search_read", {"model": "res.partner"}, config, log)
-    routine = pkg.tools.gate_call(
-        "odoo_call",
-        {"model": "account.move", "method": "action_post"},
-        config,
-        log,
-    )
-    gated = pkg.tools.gate_call(
-        "odoo_call",
-        {"model": "res.partner", "method": "unlink"},
-        config,
-        log,
-    )
-    dev = pkg.tools.gate_call(
-        "odoo_call",
-        {"model": "res.partner", "method": "unlink"},
-        {**config, "env": "dev"},
-        log,
-    )
+    with pkg.log.GateLog() as log:
+        version = json.loads(pkg.tools.make_handlers(lambda: config)["odoo_version"]({}))
+        read = pkg.tools.gate_call("odoo_search_read", {"model": "res.partner"}, config, log)
+        routine = pkg.tools.gate_call(
+            "odoo_call",
+            {"model": "account.move", "method": "action_post"},
+            config,
+            log,
+        )
+        gated = pkg.tools.gate_call(
+            "odoo_call",
+            {"model": "res.partner", "method": "unlink"},
+            config,
+            log,
+        )
+        dev = pkg.tools.gate_call(
+            "odoo_call",
+            {"model": "res.partner", "method": "unlink"},
+            {**config, "env": "dev"},
+            log,
+        )
     print(f"mock={str(version.get('mock')).lower()}")
     print(f"version={version.get('server_version')}")
     print(f"read={read}")
