@@ -6,6 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +56,12 @@ def test_catalog_entries_match_plugin_manifests() -> None:
         assert caps["requires_env"] == manifest_env, path.name
 
 
-def test_catalog_sha_pins_are_current_and_screenshots_exist() -> None:
+def _catalog_changed_since(base: str) -> bool:
+    diff = _git("diff", "--name-only", base, "--", "catalog")
+    return bool(diff.stdout.strip())
+
+
+def test_catalog_sha_pins_are_on_main_and_screenshots_exist() -> None:
     base = _baseline_ref()
     errors: list[str] = []
     for path in _catalog_files():
@@ -69,15 +75,6 @@ def test_catalog_sha_pins_are_current_and_screenshots_exist() -> None:
             errors.append(f"{path.name}: sha {sha} is not on main ({base[:12]})")
             continue
 
-        subdir = entry["subdir"]
-        diff = _git("diff", "--name-only", sha, base, "--", subdir)
-        changed = [line for line in diff.stdout.splitlines() if line.strip()]
-        if changed:
-            errors.append(
-                f"{path.name}: sha {sha[:12]} is behind {base[:12]} for {subdir} "
-                f"({len(changed)} files changed)"
-            )
-
         for url in entry.get("screenshots") or []:
             if not url.startswith(f"{_RAW_PREFIX}{sha}/"):
                 errors.append(
@@ -87,6 +84,30 @@ def test_catalog_sha_pins_are_current_and_screenshots_exist() -> None:
             rel = url.removeprefix(f"{_RAW_PREFIX}{sha}/")
             if not (ROOT / rel).is_file():
                 errors.append(f"{path.name}: missing screenshot file {rel}")
+
+    assert not errors, "\n".join(errors)
+
+
+def test_changed_catalog_pins_are_current() -> None:
+    # A squash-merged plugin PR cannot pin its own merge commit, so freshness
+    # is only enforced when a change re-pins the catalog.
+    base = _baseline_ref()
+    if not _catalog_changed_since(base):
+        pytest.skip(f"catalog/ unchanged since {base[:12]}")
+    errors: list[str] = []
+    for path in _catalog_files():
+        entry = yaml.safe_load(path.read_text())
+        sha = str(entry.get("sha") or "")
+        if not _SHA_RE.fullmatch(sha):
+            continue
+        subdir = entry["subdir"]
+        diff = _git("diff", "--name-only", sha, base, "--", subdir, check=False)
+        changed = [line for line in diff.stdout.splitlines() if line.strip()]
+        if diff.returncode == 0 and changed:
+            errors.append(
+                f"{path.name}: sha {sha[:12]} is behind {base[:12]} for {subdir} "
+                f"({len(changed)} files changed)"
+            )
 
     assert not errors, "\n".join(errors)
 
